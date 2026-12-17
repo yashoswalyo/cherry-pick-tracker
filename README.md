@@ -5,6 +5,8 @@ side by side using the source hash recorded by `git cherry-pick -x`. It also
 recognizes hotfixes picked in the reverse direction, from a release back to the
 source branch.
 
+![Cherry-pick tracker comparing demo branches side by side with matched, missing, and release-only commits](docs/tui-screenshot.png)
+
 ## When to use it
 
 | Use | What it checks | Best for |
