@@ -1,0 +1,78 @@
+name: Release binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            asset: cherry-pick-tracker-linux-x64
+          - runner: ubuntu-22.04-arm
+            asset: cherry-pick-tracker-linux-arm64
+          - runner: macos-15-intel
+            asset: cherry-pick-tracker-macos-x64
+          - runner: macos-15
+            asset: cherry-pick-tracker-macos-arm64
+          - runner: windows-2025
+            asset: cherry-pick-tracker-windows-x64.exe
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install build dependencies
+        run: python -m pip install 'pyinstaller==6.22.3'
+      - name: Install Windows curses
+        if: runner.os == 'Windows'
+        run: python -m pip install 'windows-curses==2.4.2'
+      - name: Build executable
+        run: python -m PyInstaller --onefile --name cherry-pick-tracker tracker.py
+      - name: Smoke-test the executable
+        run: |
+          executable=dist/cherry-pick-tracker
+          if [[ "$RUNNER_OS" == "Windows" ]]; then executable+=.exe; fi
+          "$executable" --help
+          mv "$executable" "dist/$ASSET"
+        env:
+          ASSET: ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish binaries
+        run: gh release create "$TAG" dist/cherry-pick-tracker-* --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
